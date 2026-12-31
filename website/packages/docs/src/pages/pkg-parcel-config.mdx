@@ -39,6 +39,15 @@ Through the Compiled configuration file (e.g. `.compiledcssrc`), you can set opt
 
 ### Options used by Compiled Parcel plugins
 
+#### cacheBundleRules
+
+`@compiled/parcel-optimizer` can reuse the style rules collected from each child bundle across HTML entries. This reduces repeated asset traversal when the entries share bundles.
+
+Enable this option only for a one-shot `parcel build` process. Keep it disabled for watch mode and for processes that run multiple builds, where asset rules can change. The optimizer ignores the option when HMR or the dev server is active.
+
+- Type: `boolean`
+- Default: `false`
+
 `@compiled/parcel-transformer` accepts the following options:
 
 - `extensions`
