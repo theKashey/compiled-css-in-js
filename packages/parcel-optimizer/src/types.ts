@@ -1,5 +1,11 @@
 export interface ParcelOptimizerOpts {
   /**
+   * Reuse the style rules collected from each child bundle across HTML entries.
+   * Enable only for a one-shot build. Defaults to `false`.
+   */
+  cacheBundleRules?: boolean;
+
+  /**
    * Indicates whether CSS content is inlined in HTML or served as a external .css file.
    * Defaults to `false`.
    */

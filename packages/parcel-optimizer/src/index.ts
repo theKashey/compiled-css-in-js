@@ -22,6 +22,8 @@ const NON_ATOMIC_CLASS_SELECTOR = '.cc-';
 
 type AssetWithRules = { filePath: string; rules: string[] };
 
+const childBundleRules = new WeakMap<NamedBundle, AssetWithRules[]>();
+
 // Per-worker memo keyed by stylesheet content. HTML bundles in one build often produce the
 // same stylesheet.
 const sortedStylesheets = new Map<string, string>();
@@ -90,15 +92,26 @@ export const buildDeterministicStylesheet = (
 
 /**
  * Collect the style rules of every asset in the bundles reachable from `bundle`.
- * Assets are read on every call, as a rebuild can change them while keeping the bundle objects.
+ * A rebuild can change assets while keeping the bundle objects. Only pass a cache during
+ * a one-shot build.
  */
 export const collectAssetsWithRules = (
   bundleGraph: Pick<BundleGraph<NamedBundle>, 'traverseBundles'>,
-  bundle: Bundle
+  bundle: Bundle,
+  cache?: WeakMap<NamedBundle, AssetWithRules[]>
 ): AssetWithRules[] => {
   const assetsWithRules: AssetWithRules[] = [];
 
   bundleGraph.traverseBundles((childBundle) => {
+    const cached = cache?.get(childBundle);
+    if (cached) {
+      for (const asset of cached) {
+        assetsWithRules.push(asset);
+      }
+      return;
+    }
+
+    const childAssets = cache ? [] : assetsWithRules;
     childBundle.traverseAssets((asset) => {
       const rules = asset.meta.styleRules;
       if (rules == null) {
@@ -107,11 +120,18 @@ export const collectAssetsWithRules = (
 
       assert(Array.isArray(rules));
 
-      assetsWithRules.push({
+      childAssets.push({
         filePath: asset.filePath,
         rules: rules as string[],
       });
     });
+
+    if (cache) {
+      cache.set(childBundle, childAssets);
+      for (const asset of childAssets) {
+        assetsWithRules.push(asset);
+      }
+    }
   }, bundle);
 
   return assetsWithRules;
@@ -145,7 +165,11 @@ export default new Optimizer<ParcelOptimizerOpts, unknown>({
     // Collect assets with their styleRules from the bundle graph.
     // bundleGraph traversal order is non-deterministic, so we collect first
     // and sort by filePath before concatenating.
-    const assetsWithRules = collectAssetsWithRules(bundleGraph, bundle);
+    const cache =
+      config.cacheBundleRules && !options.hmrOptions && !options.serveOptions
+        ? childBundleRules
+        : undefined;
+    const assetsWithRules = collectAssetsWithRules(bundleGraph, bundle, cache);
 
     if (assetsWithRules.length === 0) return { contents, map };
 

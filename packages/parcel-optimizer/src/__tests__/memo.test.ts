@@ -91,6 +91,37 @@ describe('collectAssetsWithRules', () => {
     ]);
   });
 
+  it('walks a shared child once while preserving rule order across HTML entries', () => {
+    const childA = createBundle([
+      { filePath: '/src/a.tsx', meta: { styleRules: ['.cc-a{color:red}'] } },
+    ]);
+    const childB = createBundle([
+      { filePath: '/src/a.tsx', meta: { styleRules: ['.cc-b{color:blue}'] } },
+    ]);
+    const htmlA = createBundle([]);
+    const htmlB = createBundle([]);
+    const bundleGraph = createBundleGraph(
+      new Map([
+        [htmlA.bundle, [childA.bundle, childB.bundle]],
+        [htmlB.bundle, [childB.bundle, childA.bundle]],
+      ])
+    );
+    const cache = new WeakMap();
+
+    for (const html of [htmlA, htmlB]) {
+      const currentRules = collectAssetsWithRules(bundleGraph, html.bundle);
+      const memoizedRules = collectAssetsWithRules(bundleGraph, html.bundle, cache);
+      expect(memoizedRules).toEqual(currentRules);
+      expect(buildDeterministicStylesheet(memoizedRules, sortConfig)).toBe(
+        buildDeterministicStylesheet(currentRules, sortConfig)
+      );
+    }
+
+    // Two uncached walks and one cached walk for each child.
+    expect(childA.traverseAssets).toHaveBeenCalledTimes(3);
+    expect(childB.traverseAssets).toHaveBeenCalledTimes(3);
+  });
+
   it('returns the current rules when a rebuild changes the assets of the same bundle', () => {
     const assets = [{ filePath: '/src/a.tsx', meta: { styleRules: ['._a{color:red}'] } }];
     const child = createBundle(assets);
